@@ -1,0 +1,1 @@
+[开始刷](https://leetcode-cn.com)
