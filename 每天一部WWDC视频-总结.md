@@ -38,3 +38,4 @@ apple会记录用户打开你的app的时间习惯 然后在这个时间点之�
 ### BGTaskScheduler
 BGTaskScheduler是系统的智能 和动态的活动调度枢纽 它监听着系统情况（包括电量 app 的使用 网络的连通性等）
 你可以创建多个task 塞给BGTaskScheduler 然后BGTaskScheduler 会在合适的时机执行你的task 执行完成之后给你回调 当你处理完成回调后必须要调用 setTaskCompleted 然后挂起app
+最后演示一个demo 并且告诉你怎么在控制台用命令来调试你的 BackgroundTasks （演讲人说具体的命令Google 一下就好^_^）
