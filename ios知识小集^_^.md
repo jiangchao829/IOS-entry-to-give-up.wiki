@@ -1,10 +1,9 @@
 # ios 一些知识面的总结
 ## iOS 设备会始终使用双缓存，并开启垂直同步
-卡顿产生的原因和解决方案
-
+### 卡顿产生的原因和解决方案
 在 VSync 信号到来后，系统图形服务会通过 CADisplayLink 等机制通知 App，App 主线程开始在 CPU 中计算显示内容，比如视图的创建、布局计算、图片解码、文本绘制等。随后 CPU 会将计算好的内容提交到 GPU 去，由 GPU 进行变换、合成、渲染。随后 GPU 会把渲染结果提交到帧缓冲区去，等待下一次 VSync 信号到来时显示到屏幕上。由于垂直同步的机制，如果在一个 VSync 时间内，CPU 或者 GPU 没有完成内容提交，则那一帧就会被丢弃，等待下一次机会再显示，而这时显示屏会保留之前的内容不变。这就是界面卡顿的原因。
-从上面的图中可以看到，CPU 和 GPU 不论哪个阻碍了显示流程，都会造成掉帧现象。所以开发时，也需要分别对 CPU 和 GPU 压力进行评估和优化
-CPU 资源消耗原因和解决方案
+可以看到，CPU 和 GPU 不论哪个阻碍了显示流程，都会造成掉帧现象。所以开发时，也需要分别对 CPU 和 GPU 压力进行评估和优化
+### CPU 资源消耗原因和解决方案
 对象创建
 对象调整
 对象销毁
@@ -19,10 +18,13 @@ Autolayout
 图形的生成。
 
 ## RunLoop相关
+### mode
 一个 RunLoop 包含若干个 Mode，每个 Mode 又包含若干个 Source/Timer/Observer。每次调用 RunLoop 的主函数时，只能指定其中一个 Mode，这个Mode被称作 CurrentMode。如果需要切换 Mode，只能退出 Loop，再重新指定一个 Mode 进入。这样做主要是为了分隔开不同组的 Source/Timer/Observer，让其互不影响。
+### source
 CFRunLoopSourceRef 是事件产生的地方。Source有两个版本：Source0 和 Source1。
 · Source0 只包含了一个回调（函数指针），它并不能主动触发事件。使用时，你需要先调用 CFRunLoopSourceSignal(source)，将这个 Source 标记为待处理，然后手动调用 CFRunLoopWakeUp(runloop) 来唤醒 RunLoop，让其处理这个事件。
 · Source1 包含了一个 mach_port 和一个回调（函数指针），被用于通过内核和其他线程相互发送消息。这种 Source 能主动唤醒 RunLoop 的线程，其原理在下面会讲到。
+### timer
 CFRunLoopTimerRef 是基于时间的触发器，它和 NSTimer 是toll-free bridged 的，可以混用。其包含一个时间长度和一个回调（函数指针）。当其加入到 RunLoop 时，RunLoop会注册对应的时间点，当时间点到时，RunLoop会被唤醒以执行那个回调。
 CFRunLoopObserverRef 是观察者，每个 Observer 都包含了一个回调（函数指针），当 RunLoop 的状态发生变化时，观察者就能通过回调接受到这个变化。可以观测的时间点有以下几个：
 typedef CF_OPTIONS(CFOptionFlags, CFRunLoopActivity) {
@@ -49,10 +51,28 @@ typedef CF_OPTIONS(CFOptionFlags, CFRunLoopActivity) {
     kCFRunLoopExit          = (1UL << 7), // 即将退出Loop
 };
 上面的 Source/Timer/Observer 被统称为 mode item，一个 item 可以被同时加入多个 mode。但一个 item 被重复加入同一个 mode 时是不会有效果的。如果一个 mode 中一个 item 都没有，则 RunLoop 会直接退出，不进入循环。
-动态修改 C 语言函数的实现
+commeMode是否就支持了所有场景呢？介绍完 runloop 的 private mode 之后，答案显然易见了。即使将 NSTimer 加入了 common mode，当 runloop 在使用任何 private mode （比如上面提到的 _kCFStreamBlockingOpenMode）时，你所设置的 NSTimer 任务还是会被冷落，被延后执行。
+###  runloop的mode是⽤用来做什什么的?有⼏几种mode? 
+model:是runloop⾥里里⾯面的模式，不不同的模式下的runloop处理理的事件和消息有⼀一定的 差别。 
+
+系统默认注册了了5个Mode: 
+(1)kCFRunLoopDefaultMode: App的默认 Mode，通常主线程是在这个 Mode 下运⾏行行的。 
+(2)UITrackingRunLoopMode: 界⾯面跟踪 Mode，⽤用于 ScrollView 追踪触摸滑 动，保证界⾯面滑动时不不受其他 Mode 影响。 
+(3)UIInitializationRunLoopMode: 在刚启动 App 时第进⼊入的第⼀一个 Mode，启 动完成后就不不再使⽤用。 
+(4)GSEventReceiveRunLoopMode: 接受系统事件的内部 Mode，通常⽤用不不 到。 
+(5)kCFRunLoopCommonModes: 这是⼀一个占位的 Mode，没有实际作⽤用。 注意iOS 对以上5中model进⾏行行了了封装
+
+###  autoreleasepool
+不手动指定autoreleasepool的前提下，⼀一个autorealese对象在什什么时刻释放? (⽐比如在⼀一个vc的viewDidLoad中创建) 分两种情况:⼿手动⼲干预释放时机、系统⾃自动去释放。
+ 1. ⼿手动⼲干预释放时机--指定autoreleasepool 就是所谓的:当前作⽤用域⼤大括号结束时 释放。 
+2. 系统⾃自动去释放--不不⼿手动指定autoreleasepool 
+⾃自定义的 NSOperation 和 NSThread 需要⼿手动创建⾃自动释放池。⽐比如: ⾃自定义的 NSOperation 类中的 main ⽅方法⾥里里就必须添加⾃自动释放池。否则出了了作⽤用域后，⾃自动 释放对象会因为没有⾃自动释放池去处理理它，⽽而造成内存泄露露。
+
+## OC的动态性
 Objective-C 作为基于 Runtime 的语言，它有非常强大的动态特性，可以在运行期间自省、进行方法调剂、为类增加属性、修改消息转发链路，在代码运行期间通过 Runtime 几乎可以修改 Objecitve-C 层的一切类、方法以及属性。
+## 动态修改 C 语言函数的实现
 真正绝对意义上的动态语言或者静态语言是不存在的。
-C 语言往往会给我们留下不可修改的这一印象；在之前的几年时间里，笔者确实也是这么认为的，然而最近接触到的 fishhook 使我对 C 语言的不可修改有了更加深刻的理解
+C 语言往往会给我们留下不可修改的这一印象；在之前的几年时间里，确实也是这么认为的，然而最近接触到的 fishhook 使我对 C 语言的不可修改有了更加深刻的理解
 
 ## route 相关
 假如基础组件做了个 API 接又升级，这个升级会对原有的接又做改动，自然就会升一个中位 的版本号，比如原先是 1.6.19，那么现在就变成 1.7.0 了。而我们在 Podfile 里都是用 ~ 指定 的，这样就会出现主工程的 pod 版本升上去了，但是壳工程没有同步到，然后群里就会各种 反馈编译不过，而且这个编译不过的长尾有时能拖上两三天。 
@@ -101,7 +121,6 @@ NSOperation相对于GCD:
 
 Hash在iOS中的应用分析整理
 ￼
-
 ## runtime相关
 class_getName(object_getClass(obj)
 kvo拿到她的真实类
@@ -111,68 +130,71 @@ libobjc class NSKVONotifying_ViewController
 类对象中有类方法和实例方法的列表，列表中记录着方法的名词、参数和实现，而selector本 质就是方法名称，runtime通过这个方法名称就可以在列表中找到该方法对应的实现。 这里声明了一个指向struct objc_method_list指针的指针，可以包含类方法列表和实例方法列 表 
 具体实现 
 在寻找IMP的地址时，runtime提供了两种方法 
-而根据官方描述，第一种方法可能会更快一些
 
-
-预编译  编译  汇编  链接
+## 预编译  编译  汇编  链接
 ## :::::::::锁::::::::::
-Mutex Lock 互斥锁
+### Mutex Lock 互斥锁
 
 MUTual-EXclude Lock，互斥锁。 它是理解最容易，使用最广泛的一种同步机制。顾名思义，被这个锁保护的临界区就只允许一个线程进入，其它线程如果没有获得锁权限，那就只能在外面等着
 
-Reader-Writter Lock 读写锁
+### Reader-Writter Lock 读写锁
 Reader-Writter Lock的特性是这样的，当一个线程加了读锁访问临界区，另外一个线程也想访问临界区读取数据的时候，也可以加一个读锁，这样另外一个线程就能够成功进入临界区进行读操作了。此时读锁线程有两个。当第三个线程需要进行写操作时，它需要加一个写锁，这个写锁只有在读锁的拥有者为0时才有效。也就是等前两个读线程都释放读锁之后，第三个线程就能进去写了。总结一下就是，读写锁里，读锁能允许多个线程同时去读，但是写锁在同一时刻只允许一个线程去写。
 
-spin lock 空转锁
+### spin lock 空转锁
 由于临界区短，线程需要等待的时间也短，即便轮询浪费CPU资源，也浪费不了多少，还省了context切换的开销。 由于实时性要求比较高，来不及等待context切换的时间，那就只能浪费CPU资源在那儿轮询了。
 不过说实话，大部分情况你都不会直接用到空转锁，其他锁在申请不到加锁时也是会空转一定时间的，如果连这段时间都无法满足你的请求，那要么就是你扔的线程太多，或者你的临界区没你想象的那么短。
  semaphore 信号量
 场景：比如有3台打印机，有5个线程要使用打印机，那么semaphore就会先记录好有3台，每成功被申请一次，就减1，减到0时，后面的申请就会被拒绝。
 它也可以用mutex和条件变量来实现，但实际上还是用semaphore比较方便。
 
-二元信号量
+### 二元信号量
 可以被任何线程获取和释放
 
-互斥量
+### 互斥量
 只能被一个线程持有和释放
 
-临界区
+### 临界区
 仅仅限于本线程 信号量和互斥量 系统的任何进程都是可见的
 
-读写锁
+### 读写锁
 允许同时读  但是不能同时写
 
-条件变量
+### 条件变量
 类似一个栅栏 
+常用的锁
+1. 互斥锁: 同一时刻只能有一个线程获得互斥锁,其余线程处于挂起状态.
+2. 自旋锁: 当某个线程获得自旋锁后,别的线程会一直做循环,尝试加锁,当超过了限定的次数仍然没有成功获得锁时,线程也会被挂起.
+自旋锁较适用于锁的持有者保存时间较短的情况下,实际使用中互斥锁会用的多一些.
+四种锁分别是:
+NSLock、NSConditionLock、NSRecursiveLock、NSCondition
+自旋锁 & 互斥锁
+线程安全中为了实现线程阻塞，一般有两种方案：一种是让线程处于休眠状态，此时不会消耗 CPU 资源；另一种方案是让线程忙等或空转，此时会消耗一定的 CPU 资源。前者属于互斥，后者属于自旋
 
-￼
- https://blog.csdn.net/qq_24754061/article/details/72780229
-https://www.jianshu.com/p/c4820b159159
-
-
-commeMode是否就支持了所有场景呢？介绍完 runloop 的 private mode 之后，答案显然易见了。即使将 NSTimer 加入了 common mode，当 runloop 在使用任何 private mode （比如上面提到的 _kCFStreamBlockingOpenMode）时，你所设置的 NSTimer 任务还是会被冷落，被延后执行。
-
-const在 * 左边表示 修饰的值为 不可变的
-const在 * 右边表示 修饰的值的指针为 不可变的
-const * const 同时有表示 指针和值都是不可变的
-
-￼
-
-
-	取消GCD任务
-   第一种：dispatch_block_cancel
-     iOS8之后可以调用dispatch_block_cancel来取消（需要注意必须用dispatch_block_create创建dispatch_block_t） 
-
-￼
+## 取消GCD任务
+   dispatch_block_cancel
+    iOS8之后可以调用dispatch_block_cancel来取消（需要注意必须用dispatch_block_create创建dispatch_block_t） 
 
 https://zhangbuhuai.com
 
 ## copy相关
-下一个问题：向 immutable 对象发送copy消息一定会得到一个新对象吗？
+### 你不一定完全明白的 copy
+经常会看到一些童鞋在写 property 的时候对于 NSString 的访问属性设置成 copy，问起原因，一般是说：安全啊，重新拷贝一份，免得调用时对象被修改。而事实却是：** 对非易变的 (immutable) 的对象进行 copy 往往只是单纯的返回 retainCount+1 后的相同对象而已 **。原因很简单，对于大部分 immutable 对象而言(尤其是系统对象)，其内部的变化对我们是透明的，我们无法直接操作内部对象。这样就带来一个便利：即使只是单纯的 retain 对象仍旧是线程安全的，并且省去了深拷贝带来的性能影响。(顺带吐槽下 C++ 对 const 限定相当恶心，效果又很差，可以轻易被破坏)
+[新的更新：其实上面的说法是有问题的，因为虽然属性是 NSString，但是外部可以赋 NSMutableString 进来，这样就触发了另一个问题：如果只是单纯 retain 这个 NSMutableString，相应的值就会随着 NSMutableString 的改变而改变。所以使用 copy 作为 NSString 的访问属性是最安全和合适的：在传入值是 NSMutableString 时返回当前指针的不可变拷贝，而传入 NSString 时只做 retain…… 看山是山，看山不是山，到看山还是山…… 悲剧的轮回啊]
+
+### 问题：向 immutable 对象发送copy消息一定会得到一个新对象吗？
 No！下面的测试栗子所做的事情是分别向不可变的NSString、NSArray、NSDictionary以及NSSet对象发送copy消息，得到几个新的对象，新对象显然是 immutable 的，问题是：这些新对象真的是新对象吗？如下栗子分别把新老对象的地址给打印出来：
 答案很明了！NSString、NSArray、NSDictionary以及NSSet，这是我们最常用的四个含有 mutable 版本的类型；向这些类型的 immutable 对象发送copy消息，这些对象会直接返回本身，而不是返回一个新创建的对象。
 
-一般来说，「深拷贝」和「浅拷贝」这两个概念是分析集合类型才会谈及的。深拷贝的意思是：在拷贝对象时，将其底层数据也一并复制过去。Foundation 框架中所有集合类型在默认情况下都执行浅拷贝，也就是说，只拷贝容器对象本身，而不复制其中数据。这样做的原因在于，容器内的对象未必能拷贝，而且调用者也未必想在拷贝容器时一并拷贝其中每一个对象
+「深拷贝」和「浅拷贝」这两个概念是分析集合类型才会谈及的。深拷贝的意思是：在拷贝对象时，将其底层数据也一并复制过去。Foundation 框架中所有集合类型在默认情况下都执行浅拷贝，也就是说，只拷贝容器对象本身，而不复制其中数据。这样做的原因在于，容器内的对象未必能拷贝，而且调用者也未必想在拷贝容器时一并拷贝其中每一个对象
+## 为什么会有深拷贝和浅拷贝之分
+只有不可变 + 不可变组合的时候才出现浅拷贝，其他三种情况都是深拷贝。原因在于，两个不可变对象内容一旦确定都是不可变的，所以不会彼此干扰，为了节省内容空间，两个对象可以指向同一块内存。而其他三种情况，都有可变对象的存在，为了避免两个对象之间的彼此干扰，所有会开辟额外的空间
+
+###  NSString（或NSArray，NSDictionary）经常使用copy关键字，为什么？ 
+用@property声明的NSString（或NSArray，NSDictionary）经常使用copy关键字，为什么？如果改用strong关键字，可能造成什么问题？
+1. 因为父类指针可以指向子类对象,使用 copy 的目的是为了让本对象的属性不受外界影响,使用 copy 无论给我传入是一个可变对象还是不可对象,我本身持有的就是一个不可变的副本.
+2. 如果我们使用是 strong ,那么这个属性就有可能指向一个可变对象,如果这个可变对象在外部被修改了,那么会影响该属性.
+copy 此特质所表达的所属关系与 strong 类似。然而设置方法并不保留新值，而是将其“拷贝” (copy)。 当属性类型为 NSString 时，经常用此特质来保护其封装性，因为传递给设置方法的新值有可能指向一个 NSMutableString 类的实例。这个类是 NSString 的子类，表示一种可修改其值的字符串，此时若是不拷贝字符串，那么设置完属性之后，字符串的值就可能会在对象不知情的情况下遭人更改。所以，这时就要拷贝一份“不可变” (immutable)的字符串，确保对象中的字符串值不会无意间变动。只要实现属性所用的对象是“可变的” (mutable)，就应该在设置新属性值时拷贝一份。
+
 ## AFN 源码查看
 AFN:同步创建request
     dispatch_sync(url_session_manager_creation_queue(), ^{  // mark 1
@@ -193,6 +215,10 @@ AFN:同步创建request
 ## const操作符
 记得本科 C 语言老师教过一种简单的记忆方法：const 总是修饰其左边的东东，如果其左边没有东东，则修饰右边的东东。
 如何理解呢？对于char const * label2而言，const 的左边是 char，所以 const 修饰的是 char 本身，即内容本身，所以表示“label1 指向的内容是常量，不可变”；对于const char * label1而言，const 左边没有东东，所以它修饰右边的东东，即 char，所以表示“label2 指向的内容是常量，不可变”；对于char * const label3，const 左边的东东是*，所以修饰的是指针，即表示“label3 指针本身是常量，不可变
+const在 * 左边表示 修饰的值为 不可变的
+const在 * 右边表示 修饰的值的指针为 不可变的
+const * const 同时有表示 指针和值都是不可变的
+
 ## 一些技术点
 Router（降级 解析 复制参数）
  hybird （原声和H5交互）
@@ -201,7 +227,8 @@ Router（降级 解析 复制参数）
 网络
 强制升级
 模型转换 （隔离。有待商榷）
-多了莫名其妙的url，app的某些请求被重定向了，原因可能是DNS被劫持了，我们正在接入HTTPDNS来解决这个问题。
+莫名其妙的url，app的某些请求被重定向了，原因可能是DNS被劫持了，我们正在接入HTTPDNS来解决这个问题。
+
 ## bugly作用
 * 异常 App在运行过程中发生的崩溃、卡顿、ANR、错误，统称为异常。 
 * 崩溃 用户在使用App过程中发生一次闪退，计为一次崩溃。 
@@ -211,12 +238,18 @@ Router（降级 解析 复制参数）
 。 
 ## Model隔离 
 方法1两个model 2框架自带的转换功能 这样后台更改字段影响也不是很大
+
 ## 点击事件的原理
 手指触摸屏幕：首先IOKit接受事件 通过mach port传递到app 激活runloop 出发souce1事件（souce1是苹果注册触发系统事件的）souce1内部调用了souce0 souce0内部将IOHIDEvent事件转化为UIevent 传递给uiwindow hittest 逆向递归便利 找到了就执行 找不到响应者链条传递一知道UIAppliacation 被忽略 runloop进入休眠
 
 mach port 进程端口，各进程之间通过它进行通信。
 SpringBoad.app 是一个系统进程，可以理解为桌面系统，可以统一管理和分发系统接收到的触摸事件
+
+## 按钮点击和手势
 手势识别器比UIResponder具有更高的事件响应优先级
+也就是说，一个UIControl子类(UIButton/UISwitch)方法，其响应事件的方式不同于普通的UIView，它们的事件处理由UIApplication单例直接控制！尽管文档中提到其事件处理部分仍可能使用UIResponder响应链逻辑，但其事件分发与普通的UIView完全不同
+手势响应是大哥，点击事件响应链是小弟。单击手势优先于UIView的事件响应。大部分冲突，都是因为优先级没有搞清楚。
+就是按钮的点击 和添加一个手势。会走手势。不走按钮本身的点击
 
 ## ==
 ==操作符只是比较了两个指针所指对象的地址是否相同，而不是指针所指的对象的值
@@ -242,8 +275,6 @@ C++有命名空间 pod里的不同工程 存在相同的方法。可以编译通
 ⑤GCDTimer 在使用时要注意 dispatch_resume（obj） dispatch_suspend(obj) -dispatch_source_cancel(obj）API 的使用
 ⑥GCDTimer 在对文件资源定期进行读写操作时很方便,其他与NSTimer使用场景差不多
 
-##  图形渲染原理 
-提到纹理本质上就是一张图片，因此 CALayer 也包含一个 contents 属性指向一块缓存区，称为 backing store，可以存放位图（Bitmap）
 
 ## MMKV--基于 mmap 的 iOS 高性能通用 key-value 组件
 今年上半年时候看到微信开发团队的这么一篇文章MMKV--基于 mmap 的 iOS 高性能通用 key-value 组件，文中提到了用mmap实现一个高性能KV组件
@@ -255,23 +286,13 @@ JORDAN SMITH大神给出了一种很巧解决方案.UIApplication有一个next�
 ## defer
 Swift 里的 defer 大家应该都很熟悉了，defer 所声明的 block 会在当前代码执行退出后被调用。正因为它提供了一种延时调用的方式，所以一般会被用来做资源释放或者销毁，这在某个函数有多个返回出口的时候特别有用。比如下面的通过 FileHandle 打开文件进行操作的方法：
 
-## OS开发中较常见的两类锁:
-1. 互斥锁: 同一时刻只能有一个线程获得互斥锁,其余线程处于挂起状态.
-2. 自旋锁: 当某个线程获得自旋锁后,别的线程会一直做循环,尝试加锁,当超过了限定的次数仍然没有成功获得锁时,线程也会被挂起.
-自旋锁较适用于锁的持有者保存时间较短的情况下,实际使用中互斥锁会用的多一些.
-四种锁分别是:
-NSLock、NSConditionLock、NSRecursiveLock、NSCondition
 ## 图片渲染到屏幕发生了啥
+纹理本质上就是一张图片，因此 CALayer 也包含一个 contents 属性指向一块缓存区，称为 backing store，可以存放位图（Bitmap）
 因此，在将磁盘中的图片渲染到屏幕之前，必须先要得到图片的原始像素数据，才能执行后续的绘制操作，这就是为什么需要对图片解压缩的原因。
 事实上，解压缩后的图片大小与原始文件大小之间没有任何关系，而只与图片的像素有关
 * 使用 CGBitmapContextCreate 函数创建一个位图上下文；
 * 使用 CGContextDrawImage 函数将原始位图绘制到上下文中；
 * 使用 CGBitmapContextCreateImage 函数创建一张新的解压缩后的位图
-## 按钮点击和手势
-也就是说，一个UIControl子类(UIButton/UISwitch)方法，其响应事件的方式不同于普通的UIView，它们的事件处理由UIApplication单例直接控制！尽管文档中提到其事件处理部分仍可能使用UIResponder响应链逻辑，但其事件分发与普通的UIView完全不同
-
-、手势响应是大哥，点击事件响应链是小弟。单击手势优先于UIView的事件响应。大部分冲突，都是因为优先级没有搞清楚。
-就是按钮的点击 和添加一个手势。会走手势。不走按钮本身的点击
 ## Fishhook
 Fishhook是facebook出品的，可以用来Hook C函数的一个开源库。它的主要接口就一个： （hook 胡可）
 这是常见的 UIView 和 CALayer 的关系：View 持有 Layer 用于显示，View 中大部分显示属性实际是从 Layer 映射而来；Layer 的 delegate 在这里是 View，当其属性改变、动画产生时，View 能够得到通知。UIView 和 CALayer 不是线程安全的，并且只能在主线程创建、访问和销毁
@@ -363,18 +384,20 @@ https://juejin.im/post/5c19a38ae51d453e0a209256?utm_source=gold_browser_extensio
 
 ## CALayer如何添加点击事件
 两种方法: convertPoint和hitTest:，hitTest: 返回的顺序严格按照图层树的图层顺
-堆空间的存在主要是为了延长对象的生命周期，并使得对象的生命周期可控
 
 ## 为什么会存在堆空间
+堆空间的存在主要是为了延长对象的生命周期，并使得对象的生命周期可控
 如果试图用栈空间取代堆空间，显然是不可行的。栈是向低地址扩展的数据结构，是一块连续的内存的区域。这句话的意思是栈顶的地址和栈的最大容量是系统预先规定好的，如果申请的空间超过栈的剩余空间时，将出现栈溢出，发生未知错误。因此，能从栈获得的空间较小。而堆是向高地址扩展的数据结构，是不连续的内存区域。这是由于系统是用链表来存储的空闲内存地址的。堆的大小受限于计算机系统中有效的虚拟内存。由此可见，堆获得的空间比较灵活，也比较大。 但是栈空间比堆空间响应速度更快，所以一般类似int、NSInteger等占用内存比较小的通常放在栈空间，对象一般放在堆空间。
 如果试图用数据区（全局区）取代堆空间，显然也是不可行的。因为全局区的生命周期会伴随整个应用而存在，比较消耗内存，生命周期不像在堆空间那样可控，堆空间中可以随时创建和销毁。
 代码区就不用想了，如果能够轻易改变代码区，一个应用就无任何安全性可言了
+## 内存(堆内存)回收是什么意思
+NSObject *obj = [[NSObject alloc] init];
+代码对应的内存布局如下，obj 指针存在于栈取，obj 对象存在于堆区。obj 指针的回收由栈区自动管理，堆区的内存需要开发者自己管理(MRC)情况。所谓的堆内存回收并不是指将 obj 对象占有的内存给挖去或是将空间数据清空为0，而是指 obj 对象原本占有的空间可以被其他人利用(即其他指针可以指向该空间)。其他指针指向该空间时，重新初始化该空间，将空间原有数据清零。
 
 ## 缓存 NSDateFormatter
 、performSelector:afterDelay:的坑
 
 上述代码的执行结果并非 1 2 3 ，而是 1 3。原因是performSelector: withObject: afterDelay:的本质是往 RunLoop中添加定时器，而子线程默认是没有启动RunLoop。performSelector: withObject: afterDelay:接口虽然和performSelector:系列接口长得很类似。但前者存在于RunLoop相关文件，后者存在于NSObject相关文件。
-
 
 struct __AtAutoreleasePool {
     __AtAutoreleasePool() { // 构造函数，在创建结构体的时候调用
@@ -393,10 +416,10 @@ NSMutableArray的 KVO，官方为我们提供了如下方法:
 //移除元素操作
 [[self mutableArrayValueForKey:@"arr"] removeObjectAtIndex:0]
 
-
 ## 被忽略的UIViewController两对API
 @property(nonatomic,Â readonly,Â getter=isBeingPresented)Â BOOLbeingPresentedÂ 
 ;@property(nonatomic,Â readonly,Â getter=isBeingDismissed)Â BOOLbeingDismissedÂ
+
 ## 抗压缩优先级
 如果想让左边 label 自适应，右边 label 拉升，可以设置控件拉升阻力(即抗拉升)，拉升阻力越大越不容易被拉升。所以只要 label1 的拉升阻力比 label2 的大就能达到效果。
 //UILayoutPriorityRequired = 1000 
@@ -405,16 +428,11 @@ NSMutableArray的 KVO，官方为我们提供了如下方法:
 //    //UILayoutPriorityDefaultLow = 250
     [label2 setContentHuggingPriority:UILayoutPriorityDefaultLow
                               forAxis:UILayoutConstraintAxisHorizontal];
-
-
 Content Hugging Priority：拉伸阻力，即抗拉伸。值越大，越不容易被拉伸。
 Content Compression Resistance Priority：压缩阻力，即抗压缩。值越大，越不容易被压缩
 
 ## 设置代码只在 Debug 下起效
 pod 'RongCloudIM/IMKit', '~> 2.8.3',:configurations => ['Debug']
-
-## 为什么会有深拷贝和浅拷贝之分
-上图中观察可知只有不可变 + 不可变组合的时候才出现浅拷贝，其他三种情况都是深拷贝。原因在于，两个不可变对象内容一旦确定都是不可变的，所以不会彼此干扰，为了节省内容空间，两个对象可以指向同一块内存。而其他三种情况，都有可变对象的存在，为了避免两个对象之间的彼此干扰，所有会开辟额外的空间
 
 ## 为什么数组下标从零开始
 数组下标最确切的定义应该偏移（offset），如果用 a 来表示数组的首地址，a[0] 就是偏移为 0 的位置，也就是首地址，a[k] 就表示偏移 k 个 type_size 的位置，所以计算 a[k] 的内存地址只需要用这个公式：a[k]_address = base_address + k * type_size
@@ -432,20 +450,14 @@ pod 'RongCloudIM/IMKit', '~> 2.8.3',:configurations => ['Debug']
 一个对象可能会被多次弱引用，当这个对象被销毁时，我们需要找到这个对象的所有弱引用，所以我们需要将这些弱引用的地址（即指针）放在一个容器里(比如数组)。当对象不再被强引用时需要销毁的时候，可以在SideTable中 通过这个对象的地址找到引用值，清空引用值。同时， SideTable结构中还有weak_table_t结构，该结构也是一个散列表，key 为对象地址，value 为一个数组，里面保存着指向该对象的所有弱指针。当对象释放的时候，先清空引用哈希表RefcountMap对应的引用值，遍历弱指针数组，依次将各个弱指针置为 nil。
 
 ## 什么是User Agent
-
 User Agent中文名为用户代理，简称 UA，它是一个特殊字符串头，使得服务器能够识别客户使用的操作系统及版本、CPU 类型、浏览器及版本、浏览器渲染引擎、浏览器语言、浏览器插件等。网站在手机端 app 打开和直接在浏览器中打开看到的内容可能不一样，是因为网页可以根据 UA 判断是 app 打开的还是浏览器打开的。
 
 ## UIScrollView 原理
 UIScrollView继承自UIView，内部有一个 UIPanGestureRecongnizer手势。 frame 是相对父视图坐标系来决定自己的位置和大小，而bounds是相对于自身坐标系的位置和尺寸的。改视图 bounds 的 origin  视图本身没有发生变化，但是它的子视图的位置却发生了变化，因为 bounds 的 origin 值是基于自身的坐标系，当自身坐标系的位置被改变了，里面的子视图肯定得变化， bounds 和 panGestureRecognize 是实现 UIScrollView 滑动效果的关键技术点
 
-
 ## --verbose 和 --no-repo-update
-
-
 verbose意思为 冗长的、啰嗦的，一般在程序中表示详细信息。此参数可以显示命令执行过程中都发生了什么。
-
 pod install或pod update可能会卡在Analyzing dependencies步骤，因为这两个命令会升级 CocoaPods 的 spec 仓库，追加该参数可以省略此步骤，命令执行速度会提升
-
 
 ## dataSource 和 delegate 的本质区别  （输入 输出）
 普遍开发者得理解是：一个是数据，一个是操作。如果从数据传递方向的角度来看，两者的本质是数据传递的方向不同。dataSource 是外部将数据传递到视图内，而 delegate 是将视图内的数据和操作等传递到外部。实际开发封装自定义视图，可以参照数据传递方向分别设置 dataSource 和 delegate
@@ -453,25 +465,14 @@ pod install或pod update可能会卡在Analyzing dependencies步骤，因为这�
 ## 变种 MVC
 真正的 MVC 应该是苹果提供的经典UITableView的使用，实际开发中经常在 Cell 中引入Model，本质上来说不算是真正的 MVC ，只能算是 MVC 的变种
 
-
 ## 函数指针和 Block
 相同点:
-
 二者都可以看成是一个代码片段。
 函数指针类型和 Block 类型都可以作为变量和函数参数的类型（typedef定义别名之后，这个别名就是一个类型）。
-
 不同点：
-
 函数指针只能指向预先定义好的函数代码块，函数地址是在编译链接时就已经确定好的。从内存的角度看，函数指针只不过是指向代码区的一段可执行代码，而 block 本质是 OC对象，是 NSObject的子类，是程序运行过程中在栈内存动态创建的对象，可以向其发送copy消息将block对象拷贝到堆内存，以延长其生命周期。
-
 补充:指针函数和函数指针的区别
 指针函数是指带指针的函数，即本质是一个函数，函数返回类型是某一类型的指针。它是一个函数，只不过这个函数的返回值是一个地址值。
-
-
-## 内存(堆内存)回收是什么意思
-NSObject *obj = [[NSObject alloc] init];
-
-代码对应的内存布局如下，obj 指针存在于栈取，obj 对象存在于堆区。obj 指针的回收由栈区自动管理，堆区的内存需要开发者自己管理(MRC)情况。所谓的堆内存回收并不是指将 obj 对象占有的内存给挖去或是将空间数据清空为0，而是指 obj 对象原本占有的空间可以被其他人利用(即其他指针可以指向该空间)。其他指针指向该空间时，重新初始化该空间，将空间原有数据清零。
 
 ## IP 和 MAC
 IP 是地址，有定位功能；MAC 是身份唯一标识，无定位功能；有了 MAC 地址为什么还要有 IP 地址？举个例子，现在我要和你通信（写信给你），地址用你的身份证号，信能送到你手上吗？ 明显不能！身份证号前六位能定位你出生的县，MAC 地址前几位也可以定位生产厂家。但是你出生后会离开这个县(IP 地址变动)，哪怕你还在这个县，我总不能满大街喊着你的身份证号去问路边人是否认识这个身份证号的主人，所以此刻需要借助 IP 的定位功能
@@ -490,15 +491,10 @@ runtime 阶段：首先解析可执行文件，之后调用所有类和分类的
 main函数阶段：所有初始化工作结束后，dyld就会调用main函数
 ## super 本质
 super 调用底层会转换为objc_msgSendSuper函数的调用，objc_msgSendSuper 函数接收 2 个参数 objc_super 结构体和 SEL ，objc_super结构如下
-四十四、自旋锁 & 互斥锁
-线程安全中为了实现线程阻塞，一般有两种方案：一种是让线程处于休眠状态，此时不会消耗 CPU 资源；另一种方案是让线程忙等或空转，此时会消耗一定的 CPU 资源。前者属于互斥，后者属于自旋
 
 ## 多线程—线程的5种状态
 线程从创建、运行到结束总是处于下面五个状态之一：新建状态、就绪状态、运行状态、阻塞状态及死亡状态。
-
-
 ## “当一个系统的攻击成本远远高于攻击所带来的收益时，这个系统就相对安全了”
-
 
 ## 不要手贱写 “== YES” 和 “!= YES”
 在 BOOL 为 bool 类型的时候，只有真假两个值，其实是可以写 “== YES” 和 “!= YES” 的。我们先举个例子：
@@ -543,12 +539,6 @@ tcp协议对应于传输层
 ip协议对应于网络层
 三者本质上没有可比性。  何况HTTP协议是基于TCP连接的
 
-## NSString（或NSArray，NSDictionary）经常使用copy关键字，为什么？ 
-用@property声明的NSString（或NSArray，NSDictionary）经常使用copy关键字，为什么？如果改用strong关键字，可能造成什么问题？
-1. 因为父类指针可以指向子类对象,使用 copy 的目的是为了让本对象的属性不受外界影响,使用 copy 无论给我传入是一个可变对象还是不可对象,我本身持有的就是一个不可变的副本.
-2. 如果我们使用是 strong ,那么这个属性就有可能指向一个可变对象,如果这个可变对象在外部被修改了,那么会影响该属性.
-copy 此特质所表达的所属关系与 strong 类似。然而设置方法并不保留新值，而是将其“拷贝” (copy)。 当属性类型为 NSString 时，经常用此特质来保护其封装性，因为传递给设置方法的新值有可能指向一个 NSMutableString 类的实例。这个类是 NSString 的子类，表示一种可修改其值的字符串，此时若是不拷贝字符串，那么设置完属性之后，字符串的值就可能会在对象不知情的情况下遭人更改。所以，这时就要拷贝一份“不可变” (immutable)的字符串，确保对象中的字符串值不会无意间变动。只要实现属性所用的对象是“可变的” (mutable)，就应该在设置新属性值时拷贝一份。
-
 ## NSCache
  NSCache 类，在我们实现缓存的时候还是应该尽可能的使用 NSCache 类而不是直接使用 NSDictionary 类。NSCache 相对于 NSDictionary 来说，有以下 3 个特点：
 1. 可以限定缓存内容的数量和总大小等等，在内存紧张时也会自动进行清理操作。
@@ -573,11 +563,6 @@ iOS 针对浮点数的宽高绘制经常容易出问题，这个细线就是表�
 @end
 我们可以在 drawTextInRect: 真正的执行逻辑前，把它的绘图区域进行偏移后再进行绘制，就可以简单实现 padding 的效果了。
 睡着越切 写一些自己的方法避免 比如腾开源的一个库。自己已经fork
-
-## 你不一定完全明白的 copy
-经常会看到一些童鞋在写 property 的时候对于 NSString 的访问属性设置成 copy，问起原因，一般是说：安全啊，重新拷贝一份，免得调用时对象被修改。而事实却是：** 对非易变的 (immutable) 的对象进行 copy 往往只是单纯的返回 retainCount+1 后的相同对象而已 **。原因很简单，对于大部分 immutable 对象而言(尤其是系统对象)，其内部的变化对我们是透明的，我们无法直接操作内部对象。这样就带来一个便利：即使只是单纯的 retain 对象仍旧是线程安全的，并且省去了深拷贝带来的性能影响。(顺带吐槽下 C++ 对 const 限定相当恶心，效果又很差，可以轻易被破坏)
-[新的更新：其实上面的说法是有问题的，因为虽然属性是 NSString，但是外部可以赋 NSMutableString 进来，这样就触发了另一个问题：如果只是单纯 retain 这个 NSMutableString，相应的值就会随着 NSMutableString 的改变而改变。所以使用 copy 作为 NSString 的访问属性是最安全和合适的：在传入值是 NSMutableString 时返回当前指针的不可变拷贝，而传入 NSString 时只做 retain…… 看山是山，看山不是山，到看山还是山…… 悲剧的轮回啊]
-
 
 ## SQLite 支持如下三种线程模型
 * 单线程模型 这种模型下，所有互斥锁都被禁用，同一时间只能由一个线程访问。
@@ -618,21 +603,6 @@ iOS 针对浮点数的宽高绘制经常容易出问题，这个细线就是表�
  1)dyld 开始将程序⼆二进制⽂文件初始化 2)交由ImageLoader 读取 image，其中包含了了我们的类，⽅方法等各种符号 (Class、Protocol 、Selector、 IMP) 3)由于runtime 向dyld 绑定了了回调，当image加载到内存后，dyld会通知runtime进 ⾏行行处理理 4)runtime 接⼿手后调⽤用map_images做解析和处理理 5)接下来load_images 中调⽤用call_load_methods⽅方法，遍历所有加载进来的 Class，按继承层次依次调⽤用Class的+load和其他Category的+load⽅方法 6)⾄至此 所有的信息都被加载到内存中 7)最后dyld调⽤用真正的main函数 
 注意:dyld会缓存上⼀一次把信息加载内存的缓存，所以第⼆二次⽐比第⼀一次启动快⼀一点 
 
-## runloop的mode是⽤用来做什什么的?有⼏几种mode? 
-model:是runloop⾥里里⾯面的模式，不不同的模式下的runloop处理理的事件和消息有⼀一定的 差别。 
-
-系统默认注册了了5个Mode: 
-(1)kCFRunLoopDefaultMode: App的默认 Mode，通常主线程是在这个 Mode 下运⾏行行的。 
-(2)UITrackingRunLoopMode: 界⾯面跟踪 Mode，⽤用于 ScrollView 追踪触摸滑 动，保证界⾯面滑动时不不受其他 Mode 影响。 
-(3)UIInitializationRunLoopMode: 在刚启动 App 时第进⼊入的第⼀一个 Mode，启 动完成后就不不再使⽤用。 
-(4)GSEventReceiveRunLoopMode: 接受系统事件的内部 Mode，通常⽤用不不 到。 
-(5)kCFRunLoopCommonModes: 这是⼀一个占位的 Mode，没有实际作⽤用。 注意iOS 对以上5中model进⾏行行了了封装
-
-## autoreleasepool
-不手动指定autoreleasepool的前提下，⼀一个autorealese对象在什什么时刻释放? (⽐比如在⼀一个vc的viewDidLoad中创建) 分两种情况:⼿手动⼲干预释放时机、系统⾃自动去释放。
- 1. ⼿手动⼲干预释放时机--指定autoreleasepool 就是所谓的:当前作⽤用域⼤大括号结束时 释放。 
-2. 系统⾃自动去释放--不不⼿手动指定autoreleasepool 
-⾃自定义的 NSOperation 和 NSThread 需要⼿手动创建⾃自动释放池。⽐比如: ⾃自定义的 NSOperation 类中的 main ⽅方法⾥里里就必须添加⾃自动释放池。否则出了了作⽤用域后，⾃自动 释放对象会因为没有⾃自动释放池去处理理它，⽽而造成内存泄露露。 
 
 ## 、串行和并行，异步和同步的区别? 
 先来说⼀一个队列列和任务:
