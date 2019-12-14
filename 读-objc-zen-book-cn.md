@@ -2,6 +2,7 @@
 ## 条件语句
 推荐:
 
+
 if (!error) {
 
     return success;
@@ -10,10 +11,12 @@ if (!error) {
 
 不推荐:
 
+
 if (!error)
 
     return success;
 
 和
+
 
 if (!error) return success;
