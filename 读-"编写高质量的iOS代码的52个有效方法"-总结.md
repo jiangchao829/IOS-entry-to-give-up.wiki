@@ -65,3 +65,6 @@ objc_msgSend_Super 如果要给超类发送消息  那么交给次函数调用
 第三步 完整的消息转发
 - （void）forwardInvocation:(Nsinvocation *)invocation
 如果转发已经带到这一步的话  那么唯一能做的就是启用完整的消息转发机制  首先要创建NSInvocation 对象 把与尚未处理的那条消息有关的全部细节都封于其中 此对象包含了选择子 目标 以及参数 在出发NSInvocation对象时 “消息派发系统”将亲自出马 把消息指派给目标对象
+## 第13条：用"方法调配技术"调试"黑盒方法"
+method swizzle 这个被誉为ios的黑魔法 但是本书中只是简单了介绍下。并没有指出其中的一些细节 比如一个类的方法 被多次hook。被hook的方法是父类的 此时怎么hook？这些可以看我的之前的一个文章里面都有详细的介绍。传送门[OC方法交换swizzle详细介绍](https://github.com/jiangchao829/IOS-entry-to-give-up/wiki/OC方法交换swizzle详细介绍)
+
