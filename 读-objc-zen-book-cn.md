@@ -1,6 +1,6 @@
 # 禅与 Objective-C 编程艺术 （Zen and the Art of the Objective-C Craftsmanship）
 ## 条件语句
-推荐:
+### 推荐:
 
 
 if (!error) {
@@ -10,7 +10,7 @@ if (!error) {
 }
 
 
-不推荐:
+### 不推荐:
 
 
 if (!error)
@@ -22,3 +22,12 @@ if (!error)
 
 
 if (!error) return success;
+
+## 尤达表达式
+### 推荐:
+
+if ([myValue isEqual:@42]) { ...
+
+### 不推荐:
+
+if ([@42 isEqual:myValue]) { ...
