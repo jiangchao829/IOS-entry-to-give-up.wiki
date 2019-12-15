@@ -129,3 +129,87 @@ RAC中不能直接使用__autoreleasing修饰符 也不能用NSAutorelasePool类
 注意⚠️：编译器检查方法名字以alloc/new/copy/mutableCopy开头的方法 不会将对象注册到autorelasespool中 
 
 注意⚠️：访问weak修饰符的变量时必须注册到autorelasepool中 原因防止访问时对象被释放 
+
+## ARC规则
+1 不能使用retain/release/reteinCount/autorelease
+
+2 不能使用NSAllocateObject/NSzdeallocateObject
+
+3 须遵守内存管理的方法命名规则
+
+4 不要显示调用dealloc
+
+5 使用@autoreleasepool代替NSAutoreleasePool
+
+6 不能使用区域（NSZone）
+
+7 对象变量不能作为C语言结构体（struct/union）的成员
+
+8 显示转换“id”和“void *”
+
+### 1 不能使用retain/release/reteinCount/autorelease
+ARC中无效且无法使用这几个方法
+
+### 2 不能使用NSAllocateObject/NSzdeallocateObject
+一般都是[NSobject alloc] 生成并持有对象 如GNUstep实现 它通过NSAllocateObject函数来生成和持有对象的 同reatin一样 被禁止使用
+### 3 须遵守内存管理的方法命名规则
+用于生成对象并持有的方法必须遵循alloc new copy mutablCopy  init开始的方法更严格 该方法必须是实例方法且必须返回对象
+### 4 不要显示调用dealloc
+编译不过
+### 5 使用@autoreleasepool代替NSAutoreleasePool
+NSAutoreleasePool会编译不过
+### 6 不能使用区域（NSZone）
+不管ARC是否有效 NSzone 在现在的运行系统（OBJC2）的环境下已被单纯的忽略
+### 7 对象变量不能作为C语言结构体（struct/union）的成员
+C语言的规约上没有方法来管理结构体成员的生存周期，因为ARC把内存管理分配给编译器，所以编译器必须知道并管理对象的生命周期
+
+如果非要将对象加入到结构体成员中 可强制转换为void* 或是__unsafe_unretained修饰符
+
+### 8 显示转换“id”和“void *”
+在MRC下 将id转化为void* 并不会出问题 并且 将void*变量赋值给id变量 调用其实例方法 运行时也不会有问题
+
+但在ARC下 编译会错误 要进行特定的转换 如果单纯的赋值 则可以使用“__bridge” 
+
+但是其安全性和赋值给__unsafe_unretained修饰符相近 甚至会更低 如果管理时不注意赋值对象的所有者 就会因悬垂指针而导致程序崩溃
+
+__bridge 还有另外两种转换 ”__bridge_retained“和”__bridge_transfer“转换
+
+”__bridge_retained“会使变量处于持有状态 造成对象不会被废弃
+
+”__bridge_transfer“ 被转换的对象在该变量被赋值给转换目标后随之释放
+
+”__bridge_retained“与retained类似 ，”__bridge_transfer“与release相似 
+
+因此必须恰当的使用CFBridgingReatin/CFBRIDGINGRelease或者__bridge_retained/__bridge_transfer转换  要高度重视内存是否被释放的问题
+
+## 属性
+属性声明的属性                所有权修饰符
+assign                      __unsafe_unretained
+
+copy                        __strong修饰符（但是赋值的是被复制的对象）
+
+reatin                      __strong修饰符
+
+strong                      __strong修饰符
+
+__unsafe_unretained         __unsafe_unretained修饰符
+
+weak                        __weak修饰符
+
+## ARC的实现
+
+### __strong修饰符
+id __strong obj = [[NSObject alloc] init] -> 
+
+1: id obj = objc_msgSend(NSObject,@selector(alloc)) 2: objc_msgSend(obj,@selector(init)) 3 objc_release(obj)
+
+例外：id __strong obj = [NSMutableArray array] -> 
+
+1: id obj = objc_msgSend(NSMutableArray,@selector(array)) 2: objc_retainAutoreleaseReturnValue(obj) 3 objc_release(obj)
+
+objc_retainAutoreleaseReturnValue 和 objc_releaseAutoreleaseReturnValue成对出现
+
+objc_retainAutoreleaseReturnValue 与autorelease的不同： 前者会检查函数调用方的执行命令 如果成对出现 则不将对象注册到autoreleasepool中 
+
+### __weak修饰符
+id __weak obj = obj1 -> 
