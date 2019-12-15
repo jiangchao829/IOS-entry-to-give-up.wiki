@@ -110,8 +110,22 @@ objc_autoreleasePoolPush() -> [ojb autorelease] -> objc_autoreleasePoolPop
 ### 多有权操作符
 __strong修饰符
 
+表示对对象的‘强引用’ 持有强引用的变量在超出其作用域时被废弃，随着引用的实效，引用的对象会随之释放。ARC默认修饰符为__strong
+
 __weak修饰符
+
+看起来__strong修饰符编译器可以完美的进行内存管理，但是遗憾的是__strong会发生‘循环引用’的问题。__weak可以避免循环引用，因为他不会强引用对象
 
 __unsafe_unretained修饰符
 
+
+如其名，是不安全的所有权修饰符 。__unsafe_unretained 修饰符的变量不属于编译器的内存管理对象 与weak相同的是都不会持有对象，不同的是
+weak会释放时会置为nil __unsafe_unretained不会 所以不安全
+ 
 __autoreleasing修饰符
+
+RAC中不能直接使用__autoreleasing修饰符 也不能用NSAutorelasePool类 只能用@autoreleaspoolP{} 替代
+
+注意⚠️：编译器检查方法名字以alloc/new/copy/mutableCopy开头的方法 不会将对象注册到autorelasespool中 
+
+注意⚠️：访问weak修饰符的变量时必须注册到autorelasepool中 原因防止访问时对象被释放 
