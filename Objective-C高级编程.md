@@ -213,3 +213,42 @@ objc_retainAutoreleaseReturnValue 与autorelease的不同： 前者会检查函�
 
 ### __weak修饰符
 id __weak obj = obj1 -> 
+
+1:id obj1 2:objc_initWeak(&obj1,obj) 3: objc_desroyWeak(&obj1) 
+
+obj1 = 0；-> objc_storeWeak(&obj1,0)
+
+objc_storeWeak函数把第二个参数的赋值对象的地址作为键值 将第一参数附有weak修饰变量的地址注册到weak表中  如果第二个参数为0 则把变量的地址从weak表中移除 由于一个对象可以同时赋值给多个weak属性 所以一个键值 可注册多个变量的地址 （其实我理解的就是这个对象的地址 是key 因为这个对象在内存中的地址是唯一的  然后value就是数组 数组里面是waek指针的指针 二级指针才能保证将一级指针的value置为nil）
+
+### __weak修饰符是怎么释放的？
+
+1 objc_release
+
+2 因为引用计数为0才执行dealloc
+
+3 objc_rootDealloc 
+
+4 object_Dispose 
+
+5 objc_destructInstance 
+
+6 objc_clear_deallocating 
+
+对象再会最后调用objc_clear_deallocating 此方法做了以下操作：
+
+1 从weak表中获取废弃对象的地址作为键值的记录
+
+2 将包含在记录中的所有富有__weak修饰符变量的地址 赋值为nil（注意 这是二级指针）
+
+3 从weak表中删除记录
+
+4 从引用计数表中删除废弃对象的地址为键值的记录
+
+所以大量的weak指针会消耗cpu 尽量少使用
+
+### __weak修饰符 与autoreleasepool的关系
+__weak修饰符会加入到autoreleasepool中延迟释放 在autoreleasepool释放前 可以放心使用 但是 大量的使用的话的 注册到autoreleasepool的对象大大的增加 因此使用weak变量时 最好先赋值给strong休息符的变量后再使用 （如果不是strogn修饰的话 你使用一次weak属性就会添加一次 如果用strong修饰的话 就只会加入一次）
+
+### __autoreleasing修饰符
+
+将对象赋值给__autoreleasing修饰符的变量等同于ARC无效时调用对象的autorelease方法 
