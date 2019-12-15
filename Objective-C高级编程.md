@@ -1,1 +1,117 @@
-Objective-C高级编程
+##  Objective-C高级编程 全名是 Objective-C高级编程 iOS与OS X多线程和内存管理
+本书书名的最上面写着一句话。这句很有意思：苹果源代码不会告诉你的(^_^)
+## 本书只有三个知识点
+第一章：自动引用计数
+
+第二章：Blocks
+
+第三章：Grand Central Dispatch
+
+## 第一章：自动引用计数
+### 内存管理/引用计数
+ios内存管理的方式：
+
+自己生成的对象，自己所持有
+
+非自己生成的对象，自己也可以持有
+
+不再需要自己持有的对象时释放
+
+非自己持有的对象无法释放
+
+### GNUstep 中alloc/retain/release/dealloc的实现
+在Objective-C的对象中存有引用计数这一整数值
+
+调用alloc或是retain方法后 引用计数加1
+
+调用release后，引用计数减1
+
+引用计数值为0时，调用dealloc方法废弃对象
+
+### 苹果 内存管理和引用计数的实现
++alloc -> +allocWithZone -> class_creatInstance -> calloc
+
+retainCount/retin/release 都调用了__CFDoExtensionREefOperation函数 
+
+__CFDoExtensionREefOperation函数 是Core Foundation框架下的 所以是开源的 他方法内部实现如下：
+
+首先取得对象相应的散列表 然后swict（op）函数按照retainCount/retin/release操作进行分发 调用不同的函数
+
+Core Foundation：
+
+retain_count -> CFBasicHashGetCountOfKey(table ,obj)
+
+retain -> CFBasicHashAddValue(table ,obj)
+
+release -> CFBasicHashRemoveValue(table ,obj)
+
+apple：
+
+retainCount -> __CFDoExtensionREefOperation(OPERATION_retainCount,self)
+
+retain ->  __CFDoExtensionREefOperation(OPERATION_retain,self)
+
+release ->  __CFDoExtensionREefOperation(OPERATION_relase,self)
+
+可以看出apple就是调用了Core Foundation的方法
+
+### 区别
+GNNstep将引用计数保存在对象占用内存块头部的变量中，而苹果则是保存在引用计数表的记录中，GNUstep的实现看起来既简单又高效，而苹果的实现必然有它的好处
+
+### 通过内存块头部管理的引用计数的好处：
+
+少量代码即可完成
+
+能够统一管理引用计数内存块与对象用内存块
+
+### 通过引用计数表管理引用计数的好处
+
+对象内存块的分配无需考虑与对象内存块头部
+
+引用计数表各记录中存有内存块地址，可从各个记录追溯到各对象的内存块
+
+第二条的这一特性在调试时很重要，即使出现故障导致对象占用的内存块损坏，但是只要引用计数表没有被破坏，就能确认各内存块的位置
+
+另外利用工具检测内存泄漏时，引用计数表的各记录有助于检测各对象持有者是否存在
+
+### autorelease
+autorelease就是自动释放 看上去很像ARC，但是他实际更类似于C语言中的自动变量（局部变量）的特性
+
+C语言的自动变量： 程序执行时 若某自动变量超出其作用域 该自动变量将被自动废弃
+
+autorelaase的具体使用方法如下：
+
+1 生成并持有NSAuoreleasePool对象
+
+2调用已分配对象的autorelease实例方法
+
+3 废弃NSAuoreleasePool对象
+
+在Cocoa框架中 主线程的runloop对NSAuoreleasePool对象进行生成，持有和废弃处理 
+
+但是当处理大量图片的时候 可以手动加一个@AuoreleasePool 原因很简单 自己想去吧哈哈
+
+### autorelease的实现
+GNUstep的实现：
+
+[obj autorelease] -> [NSAutorereleasePoll addObject:self] ->此方法中获取最内侧的NSAutoreleasePool对象 并将其加入数组中
+
+最后调用 [pool drain] 向pool的数组中的每一个对象调用一次release实例方法
+
+苹果的实现：
+
+objc_autoreleasePoolPush() -> [ojb autorelease] -> objc_autoreleasePoolPop
+
+苹果pool的实现方式和GNUstep在存储pool的对象时 不太一样 据我所知 苹果用的双向链表加哨兵思想来处理的 而GNUstep是用NSMutableArray实现
+
+### ARC规则
+实际上‘引用计数内存管理’的本质部分在ARC中并没有变化。就想‘自动引用计数’这个名称表示的那样。ARC只是自动的帮助我们处理“引用计数”的相关部分
+
+### 多有权操作符
+__strong修饰符
+
+__weak修饰符
+
+__unsafe_unretained修饰符
+
+__autoreleasing修饰符
